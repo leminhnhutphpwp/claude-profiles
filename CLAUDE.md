@@ -1,0 +1,135 @@
+# Claude Profiles
+
+Native macOS app (SwiftUI, macOS 13+) that runs several Claude Desktop profiles side by side and
+imports missing Claude Code sessions from one profile into another. The user-facing README is in
+Vietnamese; this file is the English brief for agents. Talk to the owner in Vietnamese; code,
+comments and commit messages stay in English.
+
+## What this app is — and is not
+
+It is a **profile manager**. Each profile is a separate Claude Desktop data folder that the user
+signed into by hand. The app only reads what is already on disk and starts/raises/stops the
+official Claude.app.
+
+It is **not** an account pool, rotator or login helper. Never add any of the following, even if a
+task seems to ask for it — stop and ask the owner instead:
+
+- storing, reading, copying or forwarding passwords, OAuth tokens, cookies, session keys or
+  anything from the Keychain (`config.json` holds `oauth:tokenCache*`: never read those keys);
+- signing in on the user's behalf, switching accounts automatically, or spreading work across
+  accounts to get around usage limits;
+- copying login state between profiles (Cookies, Local Storage, IndexedDB, `config.json`);
+- any network call. The app has no networking code and should stay that way;
+- patching, re-signing or duplicating `Claude.app`, or changing system settings, SIP or Gatekeeper.
+
+From `config.json` the code reads exactly two values: `lastKnownAccountUuid` and
+`sshTransportFlagLastAnswer.orgUuid`. Keep it that way.
+
+## Layout
+
+```
+Package.swift                 SwiftPM: library ProfilesCore + executable ClaudeProfiles
+Sources/ProfilesCore/
+  Profiles.swift              Paths, Profile (main / accN), account lookup, nicknames
+  Processes.swift             find running instances, launch, raise, deep link, quit
+  Sessions.swift              read session records/transcripts, compute missing, import
+  CommandLine.swift           --check / --missing / --import
+Sources/ClaudeProfiles/
+  main.swift                  CLI dispatch, App scene, Dock menu, appearance menu
+  Model.swift                 AppModel (ObservableObject), confirmations, actions
+  Views.swift                 NavigationSplitView UI, glass background, tables
+scripts/make-icon.swift       draws Resources/icon-1024.png
+install.sh                    build, bundle (.icns, Info.plist, ad-hoc sign), copy to ~/Applications
+```
+
+Build and check without the UI:
+
+```bash
+swift build -c release
+.build/release/ClaudeProfiles --check
+```
+
+Only Command Line Tools are installed (no full Xcode); `swift build` works, `xcodebuild` does not.
+The `xcrun: unable to lookup item 'PlatformPath'` lines during a build are harmless.
+
+## Profiles
+
+| Profile | Claude Desktop userData | Claude Code config |
+|---|---|---|
+| main | `~/Library/Application Support/Claude` | `~/.claude` |
+| accN | `~/Library/Application Support/Claude-accN` | `~/.claude-accN` |
+
+`Claude-3p` (Claude's own third-party-provider mode) and `~/.claude-profiles/*` (the owner's older
+CLI-only setup) are not profiles of this app; leave them alone.
+
+macOS facts this design depends on (verified on Claude Desktop 5.11492):
+
+- No `SingletonLock` on macOS. A profile is "running" if a process whose executable ends in
+  `.app/Contents/MacOS/Claude` has a matching `--user-data-dir` (none = main). Read argv with
+  `KERN_PROCARGS2`. Never start a second process on a folder that is already running.
+- Every instance writes to the same `~/Library/Logs/Claude/main.log` without a PID, so logs
+  cannot identify a profile's account. Use the profile's own `config.json`.
+- Launch through LaunchServices: `open -n -a Claude.app --env CLAUDE_CONFIG_DIR=… --args
+  --user-data-dir=…`, with an environment stripped of `CLAUDE_CONFIG_DIR`, `CLAUDECODE*` and
+  every other `CLAUDE_*` variable. The child is then owned by launchd, not by this app, and a
+  launch from inside a Claude Code session does not leak that session's account.
+- All instances share one bundle id, so `open claude://…` goes to whichever instance
+  LaunchServices picks. Deep links are sent as a `GURL` Apple Event to the exact PID; "bring to
+  front" sends `aevt/rapp` to the PID. This needs the user's Automation permission once.
+- Quit = SIGTERM, then wait up to 15 s for the process to exit.
+
+## Session data
+
+- Records: `<userData>/claude-code-sessions/<accountId>/<orgId>/local_<uuid>.json`. Fields used:
+  `sessionId`, `cliSessionId`, `previousCliSessionIds`, `title`, `cwd`, `lastActivityAt` (ms),
+  `completedTurns`, `isArchived`.
+- Deleted marker: `deleted_<id>` in the same folder (`<id>` may be the local uuid or a CLI id).
+- Transcripts: `<config>/projects/<encoded cwd>/<cliSessionId>.jsonl`, plus an optional folder of
+  the same name. Found by scanning, not by re-encoding the cwd.
+- Claude Desktop reads records only at startup.
+
+## Import rules (do not loosen)
+
+A session is "missing" for a target profile if a `local_*.json` exists in any account/org folder
+of any profile other than the target folder, and:
+
+- none of its ids (`local_<uuid>`, uuid, `cliSessionId`, `previousCliSessionIds`) is already in
+  the target;
+- it has no `deleted_` marker in any profile — unless the user named that id explicitly
+  (`--allow-deleted`); the UI never offers deleted sessions;
+- its transcript exists somewhere. Never build a record from a transcript: a transcript without
+  a record is usually a branch of another session.
+
+Duplicates: keep the newest by `lastActivityAt`, then `completedTurns`, then file mtime.
+
+Import, in this order:
+
+1. back up the whole target account folder to
+   `~/Library/Application Support/ClaudeProfiles/backups/<profile>-<timestamp>/` with a
+   `manifest.json` of everything added;
+2. copy missing transcripts into the target config dir — copy, never symlink, so two accounts
+   never write the same file; never overwrite an existing file;
+3. write each record with `O_CREAT | O_EXCL` (never overwrite).
+
+Default is list-only; import only ids the user chose. Never restart Claude by yourself after an
+import — tell the user, and restart only from an explicit button press plus confirmation.
+
+## Testing safely
+
+The owner's real profiles hold live sessions, possibly including the one you are running in.
+
+- Do not import into, restart or quit a real running profile to test. Use a copy:
+  set `CLAUDE_PROFILES_ROOT=<dir>` and the core treats `<dir>` as the home folder. Build the copy
+  with APFS clones (`cp -c -R`) so 6+ GB of transcripts cost no space.
+- Running-state detection always looks at the real disk, so in a sandbox every profile shows as
+  stopped. Do not click Open / Restart / Quit in a sandboxed UI: they act on the real Claude.app.
+- UI screenshots: launch with `-select acc1` and/or `-tab existing` to preselect a profile or tab,
+  `-appearance light|dark` to force the look; capture the window with `screencapture -l <id>`.
+
+## Working agreements
+
+- Do not commit or push unless the owner asks in that request.
+- After changing code: `swift build -c release`, run `--check` on real data (read-only), and for
+  UI changes rebuild with `./install.sh` and look at a screenshot.
+- UI text is Vietnamese, written as plain speech; no countdown labels, slogans or badges that
+  promise things.
