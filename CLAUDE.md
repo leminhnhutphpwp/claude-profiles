@@ -1,8 +1,21 @@
 # Claude Profiles
 
-Native macOS app (SwiftUI, macOS 13+) that runs several Claude Desktop profiles side by side and
-imports missing Claude Code sessions from one profile into another. The user-facing README is in
-Vietnamese; this file is the English brief for agents. Talk to the owner in Vietnamese; code,
+Manages several Claude Desktop profiles on one machine: runs them side by side and imports
+missing Claude Code sessions from one profile into another. Two independent implementations live
+here:
+
+- `macos/` — native macOS app (SwiftUI, macOS 13+). Most of this file describes it.
+- `linux/` — the original Linux version the owner runs on Linux Mint. It came first; the macOS
+  app ports its behaviour. **Not in the repo yet:** an agent on the Linux machine brings it in
+  by following [linux/INTEGRATION.md](linux/INTEGRATION.md). Do not convert one app into the
+  other or share code between them unless asked; the platform mechanics differ (see "Profiles").
+
+[SPEC.md](SPEC.md) is the shared product spec — features, look, exact Vietnamese strings, size
+and date formats, and the `--check` CLI contract. Change it together with the code, on both
+platforms, or note the difference in that platform's README.
+
+Both follow the same session data format, the same import rules and the same safety limits below.
+User-facing READMEs are in Vietnamese; this file is the English brief for agents. Talk to the owner in Vietnamese; code,
 comments and commit messages stay in English.
 
 ## What this app is — and is not
@@ -25,7 +38,7 @@ task seems to ask for it — stop and ask the owner instead:
 From `config.json` the code reads exactly two values: `lastKnownAccountUuid` and
 `sshTransportFlagLastAnswer.orgUuid`. Keep it that way.
 
-## Layout
+## Layout (macOS app, under `macos/`)
 
 ```
 Package.swift                 SwiftPM: library ProfilesCore + executable ClaudeProfiles
@@ -45,6 +58,7 @@ install.sh                    build, bundle (.icns, Info.plist, ad-hoc sign), co
 Build and check without the UI:
 
 ```bash
+cd macos
 swift build -c release
 .build/release/ClaudeProfiles --check
 ```
@@ -54,15 +68,18 @@ The `xcrun: unable to lookup item 'PlatformPath'` lines during a build are harml
 
 ## Profiles
 
-| Profile | Claude Desktop userData | Claude Code config |
-|---|---|---|
-| main | `~/Library/Application Support/Claude` | `~/.claude` |
-| accN | `~/Library/Application Support/Claude-accN` | `~/.claude-accN` |
+| Profile | macOS userData | Linux userData | Claude Code config |
+|---|---|---|---|
+| main | `~/Library/Application Support/Claude` | `~/.config/Claude` | `~/.claude` |
+| accN | `~/Library/Application Support/Claude-accN` | `~/.config-accN/Claude` (via `XDG_CONFIG_HOME`) | `~/.claude-accN` |
+
+On Linux, `SingletonLock` in userData tells whether a profile runs, and deep links reach the
+right instance through the command line. None of that holds on macOS:
 
 `Claude-3p` (Claude's own third-party-provider mode) and `~/.claude-profiles/*` (the owner's older
 CLI-only setup) are not profiles of this app; leave them alone.
 
-macOS facts this design depends on (verified on Claude Desktop 5.11492):
+macOS facts the macOS app depends on (verified on Claude Desktop 5.11492):
 
 - No `SingletonLock` on macOS. A profile is "running" if a process whose executable ends in
   `.app/Contents/MacOS/Claude` has a matching `--user-data-dir` (none = main). Read argv with
@@ -129,7 +146,7 @@ The owner's real profiles hold live sessions, possibly including the one you are
 ## Working agreements
 
 - Do not commit or push unless the owner asks in that request.
-- After changing code: `swift build -c release`, run `--check` on real data (read-only), and for
-  UI changes rebuild with `./install.sh` and look at a screenshot.
+- After changing macOS code: `cd macos && swift build -c release`, run `--check` on real data (read-only), and for
+  UI changes rebuild with `macos/install.sh` and look at a screenshot.
 - UI text is Vietnamese, written as plain speech; no countdown labels, slogans or badges that
   promise things.
