@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Claude Profiles (Linux). With --check / --missing / --import it runs in the terminal,
+otherwise it opens the window."""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from claude_profiles import cli  # noqa: E402
+
+
+def main():
+    code = cli.run(sys.argv[1:])
+    if code is not None:
+        sys.exit(code)
+    from claude_profiles import gui
+    sys.exit(gui.main())
+
+
+if __name__ == "__main__":
+    main()

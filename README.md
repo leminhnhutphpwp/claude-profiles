@@ -9,7 +9,7 @@ không tự đăng nhập hộ.
 | Thư mục | Máy | Viết bằng |
 |---|---|---|
 | [`macos/`](macos/) | macOS 13 trở lên | SwiftUI, có dòng lệnh `--check` |
-| [`linux/`](linux/) | Linux (đã chạy trên Linux Mint) | bản Linux gốc, đang chờ đưa vào theo [linux/INTEGRATION.md](linux/INTEGRATION.md) |
+| [`linux/`](linux/) | Linux (đã chạy trên Linux Mint) | Python 3 + GTK 3, có dòng lệnh `--check` |
 
 Hai bản dùng chung định dạng dữ liệu phiên của Claude Desktop và cùng một luật nhập phiên, nhưng
 cách tách profile, biết app đang chạy và mở deep link thì mỗi hệ điều hành một kiểu, nên code

@@ -5,10 +5,9 @@ missing Claude Code sessions from one profile into another. Two independent impl
 here:
 
 - `macos/` — native macOS app (SwiftUI, macOS 13+). Most of this file describes it.
-- `linux/` — the original Linux version the owner runs on Linux Mint. It came first; the macOS
-  app ports its behaviour. **Not in the repo yet:** an agent on the Linux machine brings it in
-  by following [linux/INTEGRATION.md](linux/INTEGRATION.md). Do not convert one app into the
-  other or share code between them unless asked; the platform mechanics differ (see "Profiles").
+- `linux/` — the Linux version the owner runs on Linux Mint (Python 3 + GTK 3). It came first;
+  the macOS app ports its behaviour. Do not convert one app into the other or share code between
+  them unless asked; the platform mechanics differ (see "Profiles").
 
 [SPEC.md](SPEC.md) is the shared product spec — features, look, exact Vietnamese strings, size
 and date formats, and the `--check` CLI contract. Change it together with the code, on both
@@ -65,6 +64,35 @@ swift build -c release
 
 Only Command Line Tools are installed (no full Xcode); `swift build` works, `xcodebuild` does not.
 The `xcrun: unable to lookup item 'PlatformPath'` lines during a build are harmless.
+
+## Layout (Linux app, under `linux/`)
+
+```
+claude-profiles               entry script: CLI flags, otherwise the GTK window
+claude_profiles/
+  core.py                     paths, Profile (main / accN), account lookup, nicknames,
+                              SessionWorld (records, markers, transcripts, missing), import, formats
+  processes.py                running detection, clean env, launch / raise / deep link, quit
+  cli.py                      --check / --missing / --import
+  gui.py                      GTK 3 window: sidebar, header bar, tabs, dialogs
+icons/                        claude-profiles-{48,64,128,256}.png, exported from macos/Resources/icon-1024.png
+tests/test_core.py            import rules on a fake home (CLAUDE_PROFILES_ROOT)
+install.sh                    ~/.local/bin link, hicolor icons, .desktop entry with one action per profile
+```
+
+Run and check without the UI (no build step; needs python3-gi and gir1.2-gtk-3.0):
+
+```bash
+cd linux
+./claude-profiles --check
+python3 -m unittest discover -s tests
+```
+
+Linux facts the Linux app depends on: `SingletonLock` in userData points to `<host>-<pid>`; a
+profile runs if that PID is Claude **and** holds open files under that userData folder
+(`/proc/<pid>/environ` is useless: Chromium overwrites it). Launching `claude-desktop` with the
+profile's `XDG_CONFIG_HOME` hands the command line (deep link or nothing) to the running instance,
+which raises its window. In a `CLAUDE_PROFILES_ROOT` sandbox every profile shows as stopped.
 
 ## Profiles
 

@@ -4,11 +4,29 @@ Bản chạy trên Linux (đã dùng trên Linux Mint). Cùng một sản phẩm
 khoản Claude Desktop song song, xem phiên Claude Code của từng profile và nhập lại phiên còn
 thiếu. Quy chuẩn chung của hai bản nằm ở [../SPEC.md](../SPEC.md).
 
-<!-- TODO (agent Linux): thay mọi khối TODO bằng nội dung thật, theo linux/INTEGRATION.md. -->
+Viết bằng Python 3 + GTK 3 (PyGObject), không cần cài thêm thư viện nào ngoài những gói Linux
+Mint có sẵn.
 
 ## Cài và chạy
 
-<!-- TODO: phụ thuộc cần cài, lệnh cài, lệnh chạy, cách thêm vào menu ứng dụng. -->
+Cần `python3-gi` và `gir1.2-gtk-3.0`. Linux Mint có sẵn hai gói này, máy khác thì cài bằng:
+
+```bash
+sudo apt install python3-gi gir1.2-gtk-3.0
+```
+
+Cài lệnh, mục menu và icon trên Desktop:
+
+```bash
+./install.sh
+```
+
+Lệnh này tạo `~/.local/bin/claude-profiles` (link về thư mục này), icon và
+`~/.local/share/applications/claude-profiles.desktop`, rồi chép mục đó ra Desktop. Bấm chuột phải
+vào icon sẽ có mục `Mở <profile>` cho từng profile. Thêm profile hay đổi tên gợi nhớ thì chạy lại
+`./install.sh` để menu chuột phải cập nhật theo.
+
+Chạy thẳng không cần cài: `./claude-profiles`.
 
 ## Profile là gì
 
@@ -17,19 +35,79 @@ thiếu. Quy chuẩn chung của hai bản nằm ở [../SPEC.md](../SPEC.md).
 | App chính | `~/.config/Claude` | `~/.claude` |
 | accN | `~/.config-accN/Claude` (chạy với `XDG_CONFIG_HOME=~/.config-accN`) | `~/.claude-accN` |
 
-<!-- TODO: kiểm lại bảng trên với code thật; ghi cách biết app đang chạy (SingletonLock),
-     cách mở deep link vào đúng bản, và cách dọn biến môi trường CLAUDE_* trước khi mở. -->
+App tìm profile accN qua thư mục `~/.config-accN` hoặc `~/.claude-accN`. `Claude-3p` và
+`~/.claude-profiles` không phải profile của app này nên app không đụng tới.
+
+- **Tài khoản của profile:** đọc đúng hai giá trị `lastKnownAccountUuid` và
+  `sshTransportFlagLastAnswer.orgUuid` trong `config.json` của profile. Thiếu tổ chức thì lấy
+  thư mục tổ chức có bản ghi mới nhất.
+- **Biết app đang chạy:** `SingletonLock` trong thư mục dữ liệu trỏ tới `<máy>-<PID>`. App còn
+  kiểm tra PID đó là Claude và đang mở file trong đúng thư mục dữ liệu này, nên lock cũ hay lock
+  bị chép sang chỗ khác không bị tính là đang chạy. Không dùng `/proc/<pid>/environ` được, vì
+  Chromium ghi đè vùng đó khi đặt tên tiến trình.
+- **Mở app, đưa cửa sổ lên, mở ở thư mục:** chạy `claude-desktop` với `XDG_CONFIG_HOME` và
+  `CLAUDE_CONFIG_DIR` của profile, tách khỏi app quản lý. Nếu profile đó đang chạy thì Claude
+  chuyển lệnh (hoặc deep link `claude://code/new?folder=…`) sang đúng bản đang chạy và đưa cửa sổ
+  lên.
+- **Môi trường sạch:** trước khi mở, app bỏ `XDG_CONFIG_HOME`, `CLAUDE_CONFIG_DIR` và mọi biến bắt
+  đầu bằng `CLAUDE` (kể cả `CLAUDECODE`, `CLAUDE_CODE_*`), nên mở từ trong một phiên Claude Code
+  cũng không lẫn tài khoản.
+- **Đóng app:** gửi SIGTERM rồi chờ tối đa 15 giây.
 
 ## Nhập phiên
 
-Theo đúng luật chung ở [../CLAUDE.md](../CLAUDE.md) (mục "Import rules").
+Theo đúng luật chung ở [../CLAUDE.md](../CLAUDE.md) (mục "Import rules"): không nhập phiên đã có
+(so mọi id), không nhập phiên có dấu `deleted_` trừ khi nêu đích danh, không dựng bản ghi từ
+transcript, sao lưu trước khi ghi, chép (không link) transcript, không ghi đè file nào, không tự
+khởi động lại app.
 
-<!-- TODO: đường dẫn sao lưu và tên gợi nhớ mà bản Linux đang dùng. -->
+| | Đường dẫn |
+|---|---|
+| Tên gợi nhớ (và cỡ cửa sổ, giao diện sáng/tối, profile chọn lần trước) | `~/.config/ClaudeProfiles/profiles.json` |
+| Sao lưu mỗi lần nhập | `~/.local/share/ClaudeProfiles/backups/<profile>-<yyyyMMdd-HHmmss>/` (kèm `manifest.json`) |
 
 ## Dòng lệnh
 
-<!-- TODO: lệnh --check / --missing / --import và ví dụ đầu ra. -->
+```bash
+claude-profiles --check                     # trạng thái từng profile
+claude-profiles --missing acc1              # phiên còn thiếu ở acc1
+claude-profiles --import acc1 8a8f947a …    # nhập các phiên đã chọn
+claude-profiles --import acc1 1234abcd --allow-deleted   # phiên đã xoá, chỉ khi nêu đích danh
+```
+
+`--import` trả mã 0 khi nhập được, 1 khi không id nào khớp, 2 khi sai tham số. Đặt
+`CLAUDE_PROFILES_ROOT=<thư mục>` để chạy trên một bản sao dữ liệu thay cho `~`.
+
+Ví dụ `--check`:
+
+```
+Claude.app: /usr/lib/claude-desktop/claude-desktop
+Tổng: 191 bản ghi ở 4 profile, 245 dấu đã xoá, 118 transcript
+
+acc1 — chạy (PID 1437304)
+  userData:   /home/<user>/.config-acc1/Claude
+  cấu hình:   /home/<user>/.claude-acc1
+  tài khoản:  <account uuid>  tổ chức: <org uuid> (theo config.json)
+  store đích: /home/<user>/.config-acc1/Claude/claude-code-sessions/<account uuid>/<org uuid>
+  đang có 11 · còn thiếu 18 (446 MB) · bỏ qua vì đã xoá 58 · không có transcript 0
+```
+
+Kiểm tra luật nhập trên dữ liệu giả:
+
+```bash
+python3 -m unittest discover -s tests
+```
 
 ## Khác bản macOS
 
-<!-- TODO: những chỗ bản Linux làm khác SPEC.md, kèm lý do. Không có thì ghi "Không có". -->
+- **Cách tách profile:** dùng `XDG_CONFIG_HOME` thay cho `--user-data-dir`. Biết app đang chạy
+  nhờ `SingletonLock` và các file đang mở, thay cho đọc argv. Deep link và lệnh đưa cửa sổ lên đi
+  qua dòng lệnh `claude-desktop` thay cho Apple Event, nên không cần cấp quyền Automation.
+- **Menu chuột phải:** nằm trên icon `.desktop` (Desktop action), thay cho menu Dock. Menu này chỉ
+  cập nhật khi chạy lại `install.sh`.
+- **Nền:** dùng nền bình thường của theme GTK, không làm nền mờ. Chế độ sáng/tối dùng
+  `gtk-application-prefer-dark-theme`, nên chỉ đổi được với theme có bản tối.
+- **Ô "Thư mục":** đường dẫn đầy đủ hiện khi rê chuột lên cả dòng, không chỉ ô đó (giới hạn tooltip
+  của GtkTreeView).
+- **Lệnh mở app:** thêm profile không tạo thư mục dữ liệu trước. Claude tự tạo
+  `~/.config-accN/Claude` khi mở lần đầu, app chỉ tạo sẵn `~/.claude-accN`.
