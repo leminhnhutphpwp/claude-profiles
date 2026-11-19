@@ -14,7 +14,8 @@ and date formats, and the `--check` CLI contract. Change it together with the co
 platforms, or note the difference in that platform's README.
 
 Both follow the same session data format, the same import rules and the same safety limits below.
-User-facing READMEs are in Vietnamese; this file is the English brief for agents. Talk to the owner in Vietnamese; code,
+The root `README.md` is the English landing page for GitHub; the platform READMEs
+(`macos/README.md`, `linux/README.md`) are in Vietnamese; this file is the English brief for agents. Talk to the owner in Vietnamese; code,
 comments and commit messages stay in English.
 
 ## What this app is — and is not

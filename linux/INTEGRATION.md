@@ -52,7 +52,7 @@ Read first: [../CLAUDE.md](../CLAUDE.md) (safety limits and import rules — non
 8. **Fill in `linux/README.md`.** Replace every `<!-- TODO … -->` with real content: how to install
    and run, dependencies, where profiles live, desktop actions, CLI, and differences from macOS.
    Vietnamese, plain speech (SPEC §3). Then update the `linux/` row in the root `README.md`
-   ("Viết bằng" column) with the real language/toolkit.
+   ("Built with" column, and set "Status" to "Available") with the real language/toolkit. That README is in English.
 
 9. **Update CLAUDE.md** with a short "Layout (Linux app, under `linux/`)" section mirroring the
    macOS one: files, how to build/run, how to run `--check`. Keep it in English.
