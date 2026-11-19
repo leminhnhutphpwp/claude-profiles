@@ -72,8 +72,8 @@ public final class SessionWorld {
     public let profiles: [Profile]
     public private(set) var records: [SessionRecord] = []
     public private(set) var deletedIds: Set<String> = []          // every marker, any profile (statistics only)
-    private var deletedByProfile: [String: Set<String>] = [:]      // profile id -> markers in any of its folders
-    private var deletedByDir: [String: Set<String>] = [:]          // store folder path -> markers in that folder
+    private var deletedByProfile: [String: [String: Double]] = [:] // profile id -> marker id -> deleted at (ms), over all its folders
+    private var deletedByDir: [String: [String: Double]] = [:]     // store folder path -> marker id -> deleted at (ms)
     public private(set) var transcripts: [String: [TranscriptLocation]] = [:]
     private var sizeCache: [URL: Int64] = [:]
     private let lock = NSLock()
@@ -96,8 +96,9 @@ public final class SessionWorld {
                             if id.hasPrefix("local_") { id = String(id.dropFirst(6)) }
                             if id.hasSuffix(".json") { id = String(id.dropLast(5)) }
                             deletedIds.insert(id)
-                            deletedByProfile[p.id, default: []].insert(id)
-                            deletedByDir[orgDir.path, default: []].insert(id)
+                            let when = Self.markerTime(orgDir.appendingPathComponent(name))
+                            deletedByProfile[p.id, default: [:]][id] = max(deletedByProfile[p.id]?[id] ?? 0, when)
+                            deletedByDir[orgDir.path, default: [:]][id] = max(deletedByDir[orgDir.path]?[id] ?? 0, when)
                         } else if let r = SessionRecord.load(orgDir.appendingPathComponent(name), profileId: p.id,
                                                              accountId: acc, orgId: org) {
                             records.append(r)
@@ -126,12 +127,20 @@ public final class SessionWorld {
     /// profile (the user deleted it there), in the profile the record comes from (deleted at its
     /// source; the record is a leftover) or in the record's own folder. A marker in some third
     /// profile does not: the session is still alive in its source, so sessions can move back and forth.
+    /// A marker only counts if it is not older than the session's last activity: a session used
+    /// after it was deleted is not a deleted one.
     public func isDeleted(_ r: SessionRecord, target: Profile? = nil) -> Bool {
-        if !r.allIds.isDisjoint(with: deletedByDir[r.storeDir.path] ?? []) { return true }
-        for pid in Set([r.profileId] + (target.map { [$0.id] } ?? [])) {
-            if !r.allIds.isDisjoint(with: deletedByProfile[pid] ?? []) { return true }
-        }
-        return false
+        var tables = [deletedByDir[r.storeDir.path] ?? [:]]
+        for pid in Set([r.profileId] + (target.map { [$0.id] } ?? [])) { tables.append(deletedByProfile[pid] ?? [:]) }
+        return tables.contains { t in r.allIds.contains { (t[$0] ?? -1) >= r.lastActivityAt } }
+    }
+
+    /// When a session was deleted, in ms: Claude writes that into the marker; mtime if it is empty.
+    static func markerTime(_ url: URL) -> Double {
+        if let text = try? String(contentsOf: url, encoding: .utf8),
+           let ms = Double(text.trimmingCharacters(in: .whitespacesAndNewlines)) { return ms }
+        let m = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        return (m?.timeIntervalSince1970 ?? 0) * 1000
     }
 
     public func profile(_ id: String) -> Profile? { profiles.first { $0.id == id } }

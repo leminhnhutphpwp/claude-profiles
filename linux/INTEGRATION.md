@@ -34,7 +34,7 @@ Read first: [../CLAUDE.md](../CLAUDE.md) (safety limits and import rules — non
 
 6. **Check the import rules** against CLAUDE.md "Import rules": missing = not in target by any id
    (`local_<uuid>`, uuid, `cliSessionId`, `previousCliSessionIds`); no `deleted_` marker in the target
-   profile or the record's source profile (a third profile's marker does not count) unless named; transcript must exist, never build a record from one; newest copy wins;
+   profile or the record's source profile (a third profile's marker does not count, nor one older than the session's last activity) unless named; transcript must exist, never build a record from one; newest copy wins;
    backup + `manifest.json` first, copy (never symlink) transcripts, exclusive-create records,
    never auto-restart. Note any difference in the README section "Khác bản macOS" rather than
    silently changing behaviour the owner relies on.

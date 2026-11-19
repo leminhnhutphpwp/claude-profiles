@@ -306,8 +306,8 @@ class SessionWorld:
         self.profiles = profiles
         self.records = []
         self.deleted_ids = set()           # every marker, any profile (statistics only)
-        self.deleted_by_profile = {}      # profile id -> marker ids in any of its folders
-        self.deleted_by_dir = {}          # store folder -> marker ids in that folder
+        self.deleted_by_profile = {}      # profile id -> {marker id: deleted at (ms)} over all its folders
+        self.deleted_by_dir = {}          # store folder -> {marker id: deleted at (ms)}
         self.transcripts = {}
         self._sizes = {}
         self._load()
@@ -326,8 +326,10 @@ class SessionWorld:
                             if marker.endswith(".json"):
                                 marker = marker[:-5]
                             self.deleted_ids.add(marker)
-                            self.deleted_by_profile.setdefault(p.id, set()).add(marker)
-                            self.deleted_by_dir.setdefault(org_dir, set()).add(marker)
+                            when = _marker_time(os.path.join(org_dir, name))
+                            for table, key in ((self.deleted_by_profile, p.id), (self.deleted_by_dir, org_dir)):
+                                seen = table.setdefault(key, {})
+                                seen[marker] = max(seen.get(marker, 0), when)
                             continue
                         record = SessionRecord.load(os.path.join(org_dir, name), p.id, account, org)
                         if record:
@@ -353,13 +355,14 @@ class SessionWorld:
         there; do not bring it back), or in the profile the record comes from (deleted at its source,
         the record is a leftover). A marker in some third profile does not: the session is still alive
         in its source, which is what lets sessions move back and forth between profiles.
+
+        A marker only counts if it is not older than the session's last activity: a session used after
+        it was deleted (and later imported again, or kept alive at its source) is not a deleted one.
         """
-        if not record.all_ids.isdisjoint(self.deleted_by_dir.get(record.store_dir, ())):
-            return True
-        for pid in {record.profile_id, target.id if target else None}:
-            if pid and not record.all_ids.isdisjoint(self.deleted_by_profile.get(pid, ())):
-                return True
-        return False
+        tables = [self.deleted_by_dir.get(record.store_dir, {})]
+        tables += [self.deleted_by_profile.get(pid, {}) for pid in {record.profile_id, target.id if target else None}
+                   if pid]
+        return any(t.get(i, -1) >= record.last_activity_at for t in tables for i in record.all_ids)
 
     def size_of(self, loc):
         return self._size(loc.jsonl) + self._size(loc.companion)
@@ -554,6 +557,18 @@ def _listdir(path):
         return sorted(os.listdir(path))
     except OSError:
         return []
+
+
+def _marker_time(path):
+    """When a session was deleted, in ms: Claude writes that into the marker; mtime if it is empty."""
+    try:
+        with open(path) as handle:
+            text = handle.read(32).strip()
+        if text.isdigit():
+            return int(text)
+        return int(os.path.getmtime(path) * 1000)
+    except OSError:
+        return 0
 
 
 def _number(value):

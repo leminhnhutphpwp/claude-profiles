@@ -40,9 +40,12 @@ class Fake:
             json.dump({"sessionId": f"local_{uuid}", "cliSessionId": cli_id, "previousCliSessionIds": list(prev),
                        "title": title, "cwd": "/w", "lastActivityAt": activity, "completedTurns": 1}, f)
 
-    def marker(self, n, account, org, ident):
+    def marker(self, n, account, org, ident, content=None):
         user_data, _ = self.profile_dirs(n)
-        open(os.path.join(user_data, "claude-code-sessions", account, org, f"deleted_{ident}"), "w").close()
+        with open(os.path.join(user_data, "claude-code-sessions", account, org, f"deleted_{ident}"), "w") as f:
+            # no content = "deleted just now" (mtime), later than any fake activity
+            if content:
+                f.write(content)
 
     def transcript(self, n, cli_id, size=10, companion=False):
         _, cfg = self.profile_dirs(n)
@@ -107,6 +110,18 @@ class ImportRules(unittest.TestCase):
         # ...but not into acc2 itself
         s2 = core.SessionWorld(core.discover()).analyze(core.find_profile("acc2"))
         self.assertNotIn("77777777-x", [m.record.id for m in s2.missing])
+
+    def test_used_after_deletion_is_not_deleted(self):
+        # deleted in the target at t=100, but the session was active at t=500 afterwards
+        self.fake.record(0, ACC_A, ORG_A, "88888888-x", "cli-8", 500)
+        self.fake.transcript(0, "cli-8")
+        self.fake.marker(1, ACC_B, ORG_B, "local_88888888-x", content="100")
+        self.assertIn("88888888-x", [m.record.id for m in self.analyze().missing])
+        # a marker newer than the last activity still blocks
+        self.fake.record(0, ACC_A, ORG_A, "99999999-x", "cli-9", 50)
+        self.fake.transcript(0, "cli-9")
+        self.fake.marker(1, ACC_B, ORG_B, "local_99999999-x", content="100")
+        self.assertNotIn("99999999-x", [m.record.id for m in self.analyze().missing])
 
     def test_allow_deleted_only_when_named(self):
         self.assertIn("44444444-x", [m.record.id for m in self.analyze(allow={"44444444"}).missing])
