@@ -763,10 +763,16 @@ class Window(Gtk.ApplicationWindow):
             return
         p = s.profile
         size = sum(m.bytes for m in chosen)
+        live = [m for m in chosen if m.is_live()]
+        warn = ""
+        if live:
+            names = ", ".join(f"“{m.record.title or m.record.short_id}”" for m in live[:3])
+            warn = (f"\n\n{len(live)} phiên vừa được ghi trong vài phút qua ({names}) nên có thể đang chạy. "
+                    "Bản chép sẽ dừng ở thời điểm này và không được cập nhật sau đó; nên đợi phiên kết thúc rồi nhập.")
         if not self.confirm(f"Nhập {len(chosen)} phiên vào {p.label}?",
                             f"Sẽ chép {core.format_size(size)} transcript sang {p.config_dir}/projects và thêm "
                             f"{len(chosen)} bản ghi vào thư mục tài khoản hiện tại. Thư mục tài khoản được sao lưu "
-                            "trước khi ghi; không file nào bị ghi đè.", "Nhập"):
+                            "trước khi ghi; không file nào bị ghi đè." + warn, "Nhập"):
             return
 
         def done(r):

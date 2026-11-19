@@ -267,9 +267,25 @@ class ExistingSession:
         self.record, self.bytes, self.has_transcript = record, size, has_transcript
 
 
+LIVE_WINDOW = 300  # seconds
+
+
 class MissingSession:
     def __init__(self, record, copies, size):
         self.record, self.copies, self.bytes = record, copies, size
+
+    def is_live(self, now=None):
+        """Source written within the last few minutes: the session is probably still running, so a
+        copy now would be a cut-off snapshot that is never refreshed (its ids are then "present")."""
+        now = now or datetime.datetime.now().timestamp()
+        newest = self.record.mtime
+        for loc in self.copies:
+            for path in (loc.jsonl, loc.companion):
+                try:
+                    newest = max(newest, os.path.getmtime(path))
+                except OSError:
+                    pass
+        return now - newest < LIVE_WINDOW
 
 
 class ProfileSessions:

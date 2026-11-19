@@ -72,7 +72,7 @@ def missing(rest):
     for m in sorted(s.missing, key=lambda m: m.record.last_activity_at, reverse=True):
         r = m.record
         when = datetime.datetime.fromtimestamp(r.last_activity_at / 1000).strftime("%Y-%m-%d %H:%M")
-        print(f"{r.short_id}  {when}  {core.format_size(m.bytes):<9}  {r.profile_id}/{r.org_id[:8]}  {r.title}  — {r.cwd}")
+        print(f"{r.short_id}  {when}  {core.format_size(m.bytes):<9}  {r.profile_id}/{r.org_id[:8]}  {r.title}  — {r.cwd}{'  [đang ghi]' if m.is_live() else ''}")
     print(f"{len(s.missing)} phiên, {core.format_size(s.missing_bytes)}")
     return 0
 
@@ -93,6 +93,9 @@ def import_cmd(rest, allow_deleted):
         print(f"bỏ qua {i}: không nằm trong danh sách còn thiếu")
     if not chosen:
         return 1
+    for m in chosen:
+        if m.is_live():
+            print(f"cảnh báo {m.record.short_id}: vừa được ghi trong vài phút qua, bản chép có thể cụt", file=sys.stderr)
     try:
         result = core.import_sessions(chosen, s)
     except Exception as error:  # noqa: BLE001 - report any failure, the manifest has details
