@@ -1,81 +1,114 @@
-# Claude Profiles cho macOS
+# Claude Profiles for macOS
 
-App macOS nhỏ để mở nhiều tài khoản Claude Desktop song song, và nhập lại phiên Claude Code
-còn thiếu từ profile khác. App không lưu mật khẩu hay token, không tự đăng nhập hộ; nó chỉ đọc
-những profile đang có trên đĩa.
+A small native macOS app for running several Claude Desktop accounts side by side and importing
+missing Claude Code sessions from one profile into another. It never stores passwords or tokens
+and never signs in for you: it only reads the profiles already on disk.
 
-## Cài
+The interface is in Vietnamese. The shared product spec is in [../SPEC.md](../SPEC.md).
+
+## Requirements
+
+- macOS 13 Ventura or later
+- Xcode Command Line Tools (`xcode-select --install`); full Xcode is not needed
+- Claude Desktop installed in `/Applications` or `~/Applications`
+
+## Install
 
 ```bash
-cd macos && ./install.sh
+cd macos
+./install.sh
 ```
 
-Script build bằng Swift (chỉ cần Command Line Tools), đóng gói `ClaudeProfiles.app` rồi chép vào
-`~/Applications`. Không cần quyền admin. Muốn ghim lên Dock thì kéo app từ `~/Applications` vào Dock.
+The script builds a release binary with Swift, bundles `ClaudeProfiles.app` (icon, `Info.plist`,
+ad-hoc signature) and copies it to `~/Applications`. No administrator rights are needed. To pin it,
+drag the app from `~/Applications` to the Dock.
 
-## Giao diện
+To build without installing:
 
-SwiftUI thuần (macOS 13+), không thư viện ngoài. Cửa sổ dùng `NavigationSplitView` với nền
-`NSVisualEffectView` (vật liệu sidebar, hoà trộn với nền phía sau cửa sổ, luôn để `active`)
-nên trong suốt cả khi không được chọn. Bảng và thanh dưới bỏ nền đặc để kính chạy liền.
-Menu **View → Giao diện** chọn Theo hệ thống / Sáng / Tối cho riêng app.
-Chuột phải vào icon trên Dock có mục "Mở <profile>" cho từng profile.
+```bash
+swift build -c release
+.build/release/ClaudeProfiles --check
+```
 
-## Profile là gì
+## Interface
 
-| Profile | Dữ liệu Claude Desktop | Cấu hình Claude Code |
+Plain SwiftUI (macOS 13+) with no third-party dependencies. The window is a
+`NavigationSplitView` over an `NSVisualEffectView` (sidebar material, blended with what is behind
+the window, always `active`), so it stays translucent when the window is not focused. Tables and
+the bottom bar have no solid background, so the glass runs edge to edge.
+
+- **View → Giao diện** switches the app between system, light and dark appearance.
+- Right-clicking the Dock icon lists an "Mở <profile>" entry for each profile.
+
+## Profiles
+
+| Profile | Claude Desktop data | Claude Code config |
 |---|---|---|
-| App chính | `~/Library/Application Support/Claude` | `~/.claude` |
+| Main app | `~/Library/Application Support/Claude` | `~/.claude` |
 | accN | `~/Library/Application Support/Claude-accN` | `~/.claude-accN` |
 
-Bản accN chạy bằng `open -n -a Claude --env CLAUDE_CONFIG_DIR=… --args --user-data-dir=…`, qua
-LaunchServices nên tách hẳn khỏi app quản lý. Mọi biến `CLAUDE_*`/`CLAUDECODE*` của môi trường hiện
-tại bị bỏ trước khi mở, nên mở từ trong một phiên Claude Code cũng không lẫn tài khoản.
-"Thêm profile" chỉ chọn tên accN kế tiếp và mở app ở đó để bạn tự đăng nhập.
+An accN profile is launched with
+`open -n -a Claude --env CLAUDE_CONFIG_DIR=… --args --user-data-dir=…`. Going through
+LaunchServices means the Claude process is fully detached from the manager. Every `CLAUDE_*` and
+`CLAUDECODE*` variable is removed from the environment first, so launching from inside a Claude
+Code session cannot leak that session's account.
 
-Những điểm khác bản Linux:
+"Thêm profile" (Add profile) only picks the next free accN name and opens Claude there; you sign
+in yourself.
 
-- Claude trên Mac không tạo `SingletonLock`, nên app biết profile nào đang chạy bằng cách đọc
-  tiến trình `Claude.app/Contents/MacOS/Claude` và đối số `--user-data-dir` của nó.
-- Mọi bản ghi chung một log `~/Library/Logs/Claude/main.log`, nên tài khoản lấy từ `config.json`
-  của từng profile (`lastKnownAccountUuid`, `sshTransportFlagLastAnswer.orgUuid`). Thiếu tổ chức thì
-  lấy thư mục tổ chức có bản ghi mới nhất.
-- Deep link `claude://` được gửi thẳng tới PID của đúng bản bằng Apple Event, vì `open claude://…`
-  chỉ chọn theo bundle id, mà mọi profile dùng chung một bundle. Lần đầu macOS sẽ hỏi cho phép
-  Claude Profiles điều khiển Claude.
+### Differences from the Linux version
 
-## Nhập phiên
+- Claude on macOS does not create a `SingletonLock`. A profile counts as running when a
+  `Claude.app/Contents/MacOS/Claude` process has a matching `--user-data-dir` argument.
+- All instances write to one shared log, `~/Library/Logs/Claude/main.log`, so the account is read
+  from each profile's own `config.json` (`lastKnownAccountUuid`,
+  `sshTransportFlagLastAnswer.orgUuid`). When the organization is missing, the organization folder
+  with the most recent record is used.
+- `open claude://…` picks an instance by bundle id, and every profile shares the same bundle. The
+  app therefore sends deep links as an Apple Event straight to the PID of the right instance. The
+  first time, macOS asks you to allow Claude Profiles to control Claude.
 
-Tab "Còn thiếu" liệt kê bản ghi `local_*.json` có ở thư mục tài khoản/tổ chức khác (mọi profile)
-mà profile đang xem chưa có. Một phiên chỉ được liệt kê khi đủ ba điều kiện:
+## Importing sessions
 
-- không trùng `sessionId`, `cliSessionId` hay `previousCliSessionIds` với phiên đã có;
-- không có dấu `deleted_` ở bất kỳ profile nào;
-- có transcript ở đâu đó. App không bao giờ dựng bản ghi từ transcript.
+The "Còn thiếu" (Missing) tab lists `local_*.json` records found in other account or
+organization folders, across all profiles, that the selected profile does not have yet. A session
+is listed only when all three hold:
 
-Cùng một phiên có nhiều bản thì lấy bản mới nhất theo `lastActivityAt`, `completedTurns`, rồi mtime.
+- none of its ids (`sessionId`, `cliSessionId`, `previousCliSessionIds`) matches an existing
+  session;
+- it has no `deleted_` marker in any profile;
+- its transcript exists somewhere. The app never builds a record from a transcript.
 
-Khi bấm "Nhập phiên đã chọn", app làm theo thứ tự:
+When the same session exists in several places, the newest copy wins, by `lastActivityAt`, then
+`completedTurns`, then file modification time.
 
-1. sao lưu nguyên thư mục tài khoản đích vào
-   `~/Library/Application Support/ClaudeProfiles/backups/<profile>-<thời điểm>/`, kèm `manifest.json`;
-2. chép transcript còn thiếu sang `<cấu hình đích>/projects/…` (chép, không symlink);
-3. ghi bản ghi bằng tạo file độc quyền, không ghi đè file nào.
+"Nhập phiên đã chọn" (Import selected) then:
 
-Claude chỉ đọc bản ghi lúc khởi động, nên profile đang chạy cần khởi động lại mới thấy phiên mới.
-App chỉ khởi động lại khi bạn bấm nút và xác nhận.
+1. backs up the whole target account folder to
+   `~/Library/Application Support/ClaudeProfiles/backups/<profile>-<timestamp>/`, with a
+   `manifest.json`;
+2. copies the missing transcripts into `<target config>/projects/…` (a copy, never a symlink);
+3. writes each record with exclusive create, so no file is ever overwritten.
 
-## Dòng lệnh
+Claude Desktop reads session records only at startup, so a running profile needs a restart to
+show the new sessions. The app restarts it only after you click the button and confirm.
+
+## Command line
 
 ```bash
-~/Applications/ClaudeProfiles.app/Contents/MacOS/ClaudeProfiles --check
-~/Applications/ClaudeProfiles.app/Contents/MacOS/ClaudeProfiles --missing acc1
-~/Applications/ClaudeProfiles.app/Contents/MacOS/ClaudeProfiles --import acc1 1c9b65cf 421da5ed
+APP=~/Applications/ClaudeProfiles.app/Contents/MacOS/ClaudeProfiles
+
+$APP --check
+$APP --missing acc1
+$APP --import acc1 1c9b65cf 421da5ed
 ```
 
-`--check` in cho từng profile: chạy/tắt + PID, tài khoản, store đích, số phiên đang có, số còn thiếu
-và dung lượng, số bỏ qua vì đã xoá. `--import` chỉ nhập đúng các ID đã nêu; phiên có dấu đã xoá chỉ
-vào được khi thêm `--allow-deleted`. Đặt `CLAUDE_PROFILES_ROOT=<thư mục>` để chạy trên một bản sao
-dữ liệu thay cho thư mục nhà.
+`--check` prints, for each profile: running state and PID, account, target store, sessions present,
+sessions missing and their size, and sessions skipped because they were deleted. `--import`
+imports only the ids given; a session with a deleted marker needs `--allow-deleted`. Set
+`CLAUDE_PROFILES_ROOT=<dir>` to run against a copy of your data instead of your home folder.
 
-Tên gợi nhớ lưu ở `~/Library/Application Support/ClaudeProfiles/profiles.json`.
+## Files
+
+Nicknames are stored in `~/Library/Application Support/ClaudeProfiles/profiles.json`, and import
+backups in `~/Library/Application Support/ClaudeProfiles/backups/`.

@@ -66,7 +66,7 @@ copies it to `~/Applications`. No administrator rights are needed.
 The first time you open a folder or bring a window to front, macOS asks for permission to let
 Claude Profiles control Claude. This is needed to send the request to the exact running instance.
 
-See [`macos/README.md`](macos/README.md) for details (in Vietnamese).
+See [`macos/README.md`](macos/README.md) for details.
 
 ## Getting started (Linux)
 
