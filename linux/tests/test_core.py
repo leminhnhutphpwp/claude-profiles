@@ -11,6 +11,7 @@ from claude_profiles import cli, core  # noqa: E402
 
 ACC_A, ORG_A = "aaaaaaaa-0000-0000-0000-000000000001", "0a0a0a0a-0000-0000-0000-000000000001"
 ACC_B, ORG_B = "bbbbbbbb-0000-0000-0000-000000000002", "0b0b0b0b-0000-0000-0000-000000000002"
+ACC_C, ORG_C = "cccccccc-0000-0000-0000-000000000003", "0c0c0c0c-0000-0000-0000-000000000003"
 
 
 class Fake:
@@ -95,6 +96,17 @@ class ImportRules(unittest.TestCase):
         self.assertEqual(s.missing[0].bytes, 101)
         self.assertEqual(s.deleted_skipped, 1)
         self.assertEqual(s.no_transcript_skipped, 1)
+
+    def test_marker_in_third_profile_does_not_block(self):
+        # deleted only in acc2 (neither the target acc1 nor the record's own folder): still importable
+        self.fake.config(2, ACC_C, ORG_C)
+        self.fake.record(0, ACC_A, ORG_A, "77777777-x", "cli-7", 40)
+        self.fake.transcript(0, "cli-7")
+        self.fake.marker(2, ACC_C, ORG_C, "local_77777777-x")
+        self.assertIn("77777777-x", [m.record.id for m in self.analyze().missing])
+        # ...but not into acc2 itself
+        s2 = core.SessionWorld(core.discover()).analyze(core.find_profile("acc2"))
+        self.assertNotIn("77777777-x", [m.record.id for m in s2.missing])
 
     def test_allow_deleted_only_when_named(self):
         self.assertIn("44444444-x", [m.record.id for m in self.analyze(allow={"44444444"}).missing])

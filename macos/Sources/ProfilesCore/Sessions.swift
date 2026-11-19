@@ -71,7 +71,9 @@ public struct TranscriptLocation: Hashable {
 public final class SessionWorld {
     public let profiles: [Profile]
     public private(set) var records: [SessionRecord] = []
-    public private(set) var deletedIds: Set<String> = []
+    public private(set) var deletedIds: Set<String> = []          // every marker, any profile (statistics only)
+    private var deletedByProfile: [String: Set<String>] = [:]      // profile id -> markers in any of its folders
+    private var deletedByDir: [String: Set<String>] = [:]          // store folder path -> markers in that folder
     public private(set) var transcripts: [String: [TranscriptLocation]] = [:]
     private var sizeCache: [URL: Int64] = [:]
     private let lock = NSLock()
@@ -94,6 +96,8 @@ public final class SessionWorld {
                             if id.hasPrefix("local_") { id = String(id.dropFirst(6)) }
                             if id.hasSuffix(".json") { id = String(id.dropLast(5)) }
                             deletedIds.insert(id)
+                            deletedByProfile[p.id, default: []].insert(id)
+                            deletedByDir[orgDir.path, default: []].insert(id)
                         } else if let r = SessionRecord.load(orgDir.appendingPathComponent(name), profileId: p.id,
                                                              accountId: acc, orgId: org) {
                             records.append(r)
@@ -118,7 +122,17 @@ public final class SessionWorld {
         }
     }
 
-    public func isDeleted(_ r: SessionRecord) -> Bool { !r.allIds.isDisjoint(with: deletedIds) }
+    /// Deleted as far as importing into `target` goes. A marker blocks when it sits in the target
+    /// profile (the user deleted it there), in the profile the record comes from (deleted at its
+    /// source; the record is a leftover) or in the record's own folder. A marker in some third
+    /// profile does not: the session is still alive in its source, so sessions can move back and forth.
+    public func isDeleted(_ r: SessionRecord, target: Profile? = nil) -> Bool {
+        if !r.allIds.isDisjoint(with: deletedByDir[r.storeDir.path] ?? []) { return true }
+        for pid in Set([r.profileId] + (target.map { [$0.id] } ?? [])) {
+            if !r.allIds.isDisjoint(with: deletedByProfile[pid] ?? []) { return true }
+        }
+        return false
+    }
 
     public func profile(_ id: String) -> Profile? { profiles.first { $0.id == id } }
 
@@ -182,7 +196,7 @@ public final class SessionWorld {
         var taken = targetIds
         for r in newest.values.sorted(by: { $0.isNewer(than: $1) }) {
             guard r.allIds.isDisjoint(with: taken) else { continue }
-            if isDeleted(r) && !(allowDeleted.contains(r.id) || allowDeleted.contains(r.shortId)) {
+            if isDeleted(r, target: p) && !(allowDeleted.contains(r.id) || allowDeleted.contains(r.shortId)) {
                 deletedSkipped += 1; continue
             }
             // Never rebuild a record from a transcript: no transcript = not importable.

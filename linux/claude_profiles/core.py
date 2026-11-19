@@ -305,7 +305,9 @@ class SessionWorld:
     def __init__(self, profiles):
         self.profiles = profiles
         self.records = []
-        self.deleted_ids = set()
+        self.deleted_ids = set()           # every marker, any profile (statistics only)
+        self.deleted_by_profile = {}      # profile id -> marker ids in any of its folders
+        self.deleted_by_dir = {}          # store folder -> marker ids in that folder
         self.transcripts = {}
         self._sizes = {}
         self._load()
@@ -324,6 +326,8 @@ class SessionWorld:
                             if marker.endswith(".json"):
                                 marker = marker[:-5]
                             self.deleted_ids.add(marker)
+                            self.deleted_by_profile.setdefault(p.id, set()).add(marker)
+                            self.deleted_by_dir.setdefault(org_dir, set()).add(marker)
                             continue
                         record = SessionRecord.load(os.path.join(org_dir, name), p.id, account, org)
                         if record:
@@ -342,8 +346,20 @@ class SessionWorld:
                         self.transcripts.setdefault(name[:-6], []).append(
                             TranscriptLocation(cfg, project, os.path.join(pdir, name)))
 
-    def is_deleted(self, record):
-        return not record.all_ids.isdisjoint(self.deleted_ids)
+    def is_deleted(self, record, target=None):
+        """Deleted as far as importing into `target` (a Profile) goes.
+
+        A marker blocks the import when it sits in the target profile (the user deleted the session
+        there; do not bring it back), or in the profile the record comes from (deleted at its source,
+        the record is a leftover). A marker in some third profile does not: the session is still alive
+        in its source, which is what lets sessions move back and forth between profiles.
+        """
+        if not record.all_ids.isdisjoint(self.deleted_by_dir.get(record.store_dir, ())):
+            return True
+        for pid in {record.profile_id, target.id if target else None}:
+            if pid and not record.all_ids.isdisjoint(self.deleted_by_profile.get(pid, ())):
+                return True
+        return False
 
     def size_of(self, loc):
         return self._size(loc.jsonl) + self._size(loc.companion)
@@ -408,7 +424,7 @@ class SessionWorld:
         for r in sorted(newest.values(), key=SessionRecord.sort_key, reverse=True):
             if not r.all_ids.isdisjoint(taken):
                 continue
-            if self.is_deleted(r) and not (r.id in allowed or r.short_id in allowed):
+            if self.is_deleted(r, profile) and not (r.id in allowed or r.short_id in allowed):
                 deleted_skipped += 1
                 continue
             # Never rebuild a record from a transcript: no transcript means not importable.

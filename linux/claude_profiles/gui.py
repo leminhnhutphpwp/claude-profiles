@@ -163,7 +163,7 @@ class Window(Gtk.ApplicationWindow):
     # missing columns
     M_CHECK, M_TITLE, M_FOLDER, M_PATH, M_WHEN, M_MS, M_SIZE, M_BYTES, M_SOURCE, M_ID, M_UUID = range(11)
     # existing columns
-    E_TITLE, E_FOLDER, E_PATH, E_WHEN, E_MS, E_SIZE, E_BYTES, E_ID = range(8)
+    E_TITLE, E_FOLDER, E_PATH, E_WHEN, E_MS, E_SIZE, E_BYTES, E_ID, E_CHECK, E_MISSING, E_UUID = range(11)
 
     def __init__(self, app):
         super().__init__(application=app, title="Claude Profiles")
@@ -251,6 +251,7 @@ class Window(Gtk.ApplicationWindow):
         self.stack.add_titled(self.build_missing(), "missing", "Còn thiếu")
         self.stack.add_titled(self.build_existing(), "existing", "Đang có")
         box.pack_start(self.stack, True, True, 0)
+        box.pack_start(self.build_bar(), False, False, 0)
 
         self.status = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END, selectable=True)
         self.status.get_style_context().add_class("status")
@@ -317,6 +318,9 @@ class Window(Gtk.ApplicationWindow):
         self.missing_table = self.wrap_table(view, self.missing_empty)
         box.pack_start(self.missing_table, True, True, 0)
 
+        return box
+
+    def build_bar(self):
         bar = Gtk.Box(spacing=6)
         self.source_button = Gtk.MenuButton(label="Nguồn: mọi nguồn")
         bar.pack_start(self.source_button, False, False, 0)
@@ -334,13 +338,12 @@ class Window(Gtk.ApplicationWindow):
         self.import_button.get_style_context().add_class("suggested-action")
         self.import_button.connect("clicked", lambda *_: self.import_selected())
         bar.pack_end(self.import_button, False, False, 0)
-        box.pack_start(bar, False, False, 0)
-        return box
+        return bar
 
     def build_existing(self):
-        self.existing_store = Gtk.ListStore(str, str, str, str, float, str, float, str)
+        self.existing_store = Gtk.ListStore(str, str, str, str, float, str, float, str, bool, bool, str)
         self.existing_filter = self.existing_store.filter_new()
-        self.existing_filter.set_visible_func(self.text_visible, (self.E_TITLE, self.E_PATH))
+        self.existing_filter.set_visible_func(self.existing_visible)
         self.existing_sorted, view = self.make_view(self.existing_filter, [
             ("Tên", self.E_TITLE, self.E_TITLE, "title"),
             ("Thư mục", self.E_FOLDER, self.E_FOLDER, "folder"),
@@ -348,6 +351,9 @@ class Window(Gtk.ApplicationWindow):
             ("Dung lượng", self.E_SIZE, self.E_BYTES, "size"),
             ("ID", self.E_ID, self.E_ID, "id"),
         ], self.E_PATH)
+        toggle = Gtk.CellRendererToggle()
+        toggle.connect("toggled", self.on_toggle_existing)
+        view.insert_column(Gtk.TreeViewColumn("", toggle, active=self.E_CHECK, visible=self.E_MISSING), 0)
         self.existing_sorted.set_sort_column_id(self.E_MS, Gtk.SortType.DESCENDING)
         view.connect("row-activated", self.on_existing_activated)
         self.existing_empty = empty_state("folder-symbolic", "Chưa có phiên nào")
@@ -653,7 +659,13 @@ class Window(Gtk.ApplicationWindow):
             title = (r.title or "Không tên") + ("  · đã lưu trữ" if r.is_archived else "")
             self.existing_store.append([title, os.path.basename(r.cwd.rstrip("/")) or r.cwd, r.cwd,
                                         core.format_date(r.last_activity_at), r.last_activity_at,
-                                        core.format_size(e.bytes), e.bytes, r.short_id])
+                                        core.format_size(e.bytes), e.bytes, r.short_id, False, False, ""])
+        for m in s.missing:
+            r = m.record
+            self.existing_store.append([(r.title or "Không tên") + "  · chưa có ở đây",
+                                        os.path.basename(r.cwd.rstrip("/")) or r.cwd, r.cwd,
+                                        core.format_date(r.last_activity_at), r.last_activity_at,
+                                        core.format_size(m.bytes), m.bytes, r.short_id, False, True, r.id])
         self.existing_empty.detail_label.set_text("Profile này chưa đăng nhập." if s.store is None else "")
         self.existing_empty.detail_label.set_visible(s.store is None)
         self.update_header()
@@ -695,6 +707,22 @@ class Window(Gtk.ApplicationWindow):
                 return False
         return True
 
+    def existing_visible(self, model, it, _data=None):
+        if not self.text_visible(model, it, (self.E_TITLE, self.E_PATH)):
+            return False
+        if model[it][self.E_MISSING] and self.source_filter != "*":
+            m = self.missing_rows.get(model[it][self.E_UUID])
+            if m and m.record.profile_id != self.source_filter:
+                return False
+        return True
+
+    def sync_checks(self):
+        """One selection for both tabs: missing_store is the truth, the Đang có rows mirror it."""
+        picked = {row[self.M_UUID] for row in self.missing_store if row[self.M_CHECK]}
+        for row in self.existing_store:
+            if row[self.E_MISSING]:
+                row[self.E_CHECK] = row[self.E_UUID] in picked
+
     def refilter(self):
         self.missing_filter.refilter()
         self.existing_filter.refilter()
@@ -712,7 +740,7 @@ class Window(Gtk.ApplicationWindow):
             self.missing_table.set_visible_child_name("empty")
         else:
             self.missing_table.set_visible_child_name("table")
-        if s is not None and not s.existing:
+        if s is not None and not s.existing and not s.missing:
             self.existing_empty.title_label.set_text("Chưa có phiên nào")
             self.existing_table.set_visible_child_name("empty")
         elif len(self.existing_filter) == 0:
@@ -727,6 +755,15 @@ class Window(Gtk.ApplicationWindow):
         it = self.missing_sorted.convert_iter_to_child_iter(self.missing_sorted.get_iter(path))
         it = self.missing_filter.convert_iter_to_child_iter(it)
         self.missing_store[it][self.M_CHECK] = not self.missing_store[it][self.M_CHECK]
+        self.update_selected()
+
+    def on_toggle_existing(self, _cell, path):
+        it = self.existing_sorted.convert_iter_to_child_iter(self.existing_sorted.get_iter(path))
+        it = self.existing_filter.convert_iter_to_child_iter(it)
+        uuid = self.existing_store[it][self.E_UUID]
+        for row in self.missing_store:
+            if row[self.M_UUID] == uuid:
+                row[self.M_CHECK] = not row[self.M_CHECK]
         self.update_selected()
 
     def select_visible(self, value, everything=False):
@@ -748,6 +785,8 @@ class Window(Gtk.ApplicationWindow):
         self.selected_label.set_text(f"Đã chọn {len(chosen)} phiên · {core.format_size(size)}"
                                      if chosen else "Chưa chọn phiên nào")
         self.import_button.set_sensitive(bool(chosen) and not self.busy)
+        if hasattr(self, "existing_store"):
+            self.sync_checks()
 
     def on_existing_activated(self, view, path, _column):
         cwd = view.get_model()[path][self.E_PATH]

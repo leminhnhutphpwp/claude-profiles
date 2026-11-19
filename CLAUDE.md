@@ -141,7 +141,9 @@ of any profile other than the target folder, and:
 
 - none of its ids (`local_<uuid>`, uuid, `cliSessionId`, `previousCliSessionIds`) is already in
   the target;
-- it has no `deleted_` marker in any profile — unless the user named that id explicitly
+- it has no `deleted_` marker in the target profile, in the profile it comes from, or in its own
+  folder (a marker in some third profile does not count: the session is still alive in its source,
+  which is what lets sessions move back and forth) — unless the user named that id explicitly
   (`--allow-deleted`); the UI never offers deleted sessions;
 - its transcript exists somewhere. Never build a record from a transcript: a transcript without
   a record is usually a branch of another session.

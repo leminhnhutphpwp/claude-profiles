@@ -57,7 +57,7 @@ App tìm profile accN qua thư mục `~/.config-accN` hoặc `~/.claude-accN`. `
 ## Nhập phiên
 
 Theo đúng luật chung ở [../CLAUDE.md](../CLAUDE.md) (mục "Import rules"): không nhập phiên đã có
-(so mọi id), không nhập phiên có dấu `deleted_` trừ khi nêu đích danh, không dựng bản ghi từ
+(so mọi id), không nhập phiên có dấu `deleted_` ở profile đích hoặc profile nguồn của nó (dấu ở profile thứ ba không tính) trừ khi nêu đích danh, không dựng bản ghi từ
 transcript, sao lưu trước khi ghi, chép (không link) transcript, không ghi đè file nào, không tự
 khởi động lại app.
 

@@ -76,7 +76,8 @@ is listed only when all three hold:
 
 - none of its ids (`sessionId`, `cliSessionId`, `previousCliSessionIds`) matches an existing
   session;
-- it has no `deleted_` marker in any profile;
+- it has no `deleted_` marker in the target profile or in the profile it comes from (a marker in a
+  third profile does not count);
 - its transcript exists somewhere. The app never builds a record from a transcript.
 
 When the same session exists in several places, the newest copy wins, by `lastActivityAt`, then
