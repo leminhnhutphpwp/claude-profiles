@@ -41,13 +41,24 @@ def clean_env(profile):
 def running_pid(profile):
     """PID of the instance using this profile, or None.
 
+    Checks both userData folders: Claude (normal) and Claude-3p (third-party inference mode,
+    where the same app runs from a separate folder).
+
     SingletonLock in userData points to "<host>-<pid>". A copied or stale lock (sandbox, crash,
     PID reuse) can point at an unrelated live PID, so the process must also be Claude and hold
     open files inside this userData folder. (/proc/<pid>/environ cannot be used: Chromium
     overwrites it when it sets the process title.)
     """
+    for user_data in (profile.user_data, profile.user_data_3p):
+        pid = _pid_in(user_data)
+        if pid:
+            return pid
+    return None
+
+
+def _pid_in(user_data):
     try:
-        target = os.readlink(os.path.join(profile.user_data, "SingletonLock"))
+        target = os.readlink(os.path.join(user_data, "SingletonLock"))
     except OSError:
         return None
     host, _, pid = target.rpartition("-")
@@ -59,7 +70,7 @@ def running_pid(profile):
         return None
     if "claude" not in os.path.basename(exe).lower():
         return None
-    prefix = core.normalize(profile.user_data) + os.sep
+    prefix = core.normalize(user_data) + os.sep
     try:
         fds = os.listdir(f"/proc/{pid}/fd")
     except OSError:

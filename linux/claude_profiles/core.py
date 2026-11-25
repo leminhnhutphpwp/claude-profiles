@@ -66,6 +66,8 @@ class Profile:
             self.xdg = os.path.join(h, f".config-acc{number}")
             self.config_dir = os.path.join(h, f".claude-acc{number}")
         self.user_data = os.path.join(self.xdg, "Claude")
+        # Bật chế độ bên thứ ba (Gateway/Bedrock/Vertex…) thì Claude Desktop chạy bằng userData riêng này.
+        self.user_data_3p = os.path.join(self.xdg, "Claude-3p")
 
     def __eq__(self, other):
         return isinstance(other, Profile) and other.id == self.id
