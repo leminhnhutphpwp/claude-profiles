@@ -53,7 +53,8 @@ def check():
         state = f"chạy (PID {pid})" if pid else "tắt"
         nick = f" “{nicks[p.id]}”" if p.id in nicks else ""
         print(f"{p.label}{nick} — {state}")
-        print(f"  userData:   {p.user_data}{'' if os.path.isdir(p.user_data) else ' (chưa có)'}")
+        mode = " (chế độ bên thứ ba)" if p.is_3p else ""
+        print(f"  userData:   {p.user_data}{'' if os.path.isdir(p.user_data) else ' (chưa có)'}{mode}")
         print(f"  cấu hình:   {p.config_dir}")
         source = f" (theo {s.account.org_source})" if s.account.org_source else ""
         print(f"  tài khoản:  {s.account.account_id or 'chưa đăng nhập'}  tổ chức: {s.account.org_id or '—'}{source}")

@@ -49,7 +49,7 @@ def running_pid(profile):
     open files inside this userData folder. (/proc/<pid>/environ cannot be used: Chromium
     overwrites it when it sets the process title.)
     """
-    for user_data in (profile.user_data, profile.user_data_3p):
+    for user_data in (profile.user_data_normal, profile.user_data_3p):
         pid = _pid_in(user_data)
         if pid:
             return pid

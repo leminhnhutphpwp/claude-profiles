@@ -96,7 +96,7 @@ Claude.app: <path to the Claude app/binary>
 Tổng: <records> bản ghi ở <profiles> profile, <markers> dấu đã xoá, <transcripts> transcript
 
 <label>[ “<nickname>”] — chạy (PID <pid>) | tắt
-  userData:   <path>[ (chưa có)]
+  userData:   <path>[ (chưa có)][ (chế độ bên thứ ba)]   ← last suffix: Linux only, see linux/README.md
   cấu hình:   <CLAUDE_CONFIG_DIR>
   tài khoản:  <account uuid | chưa đăng nhập>  tổ chức: <org uuid | —>[ (theo <source>)]
   store đích: <userData>/claude-code-sessions/<account>/<org> | —

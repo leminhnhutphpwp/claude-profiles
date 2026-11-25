@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import socket
 
 ACC_DIR = re.compile(r"^(?:\.config-acc|\.claude-acc)([0-9]+)$")
 
@@ -65,9 +66,11 @@ class Profile:
             self.id = f"acc{number}"
             self.xdg = os.path.join(h, f".config-acc{number}")
             self.config_dir = os.path.join(h, f".claude-acc{number}")
-        self.user_data = os.path.join(self.xdg, "Claude")
-        # Bật chế độ bên thứ ba (Gateway/Bedrock/Vertex…) thì Claude Desktop chạy bằng userData riêng này.
+        self.user_data_normal = os.path.join(self.xdg, "Claude")
+        # Third-party inference mode (gateway, Bedrock, Vertex…) runs the same app from this folder,
+        # with its own account folder and its own session records.
         self.user_data_3p = os.path.join(self.xdg, "Claude-3p")
+        self.user_data = self._active_user_data()
 
     def __eq__(self, other):
         return isinstance(other, Profile) and other.id == self.id
@@ -84,8 +87,30 @@ class Profile:
         return "App chính" if self.is_main else self.id
 
     @property
+    def is_3p(self):
+        return self.user_data == self.user_data_3p
+
+    @property
+    def all_user_data(self):
+        """Both userData folders that exist (normal first). Sessions are read from all of them."""
+        return [d for d in (self.user_data_normal, self.user_data_3p) if os.path.isdir(d)]
+
+    @property
     def sessions_root(self):
+        """Session records of the folder in use now: "existing" sessions and the import target."""
         return os.path.join(self.user_data, "claude-code-sessions")
+
+    def _active_user_data(self):
+        """The folder Claude Desktop uses for this profile now: the one whose SingletonLock points at a
+        live Claude process, otherwise the one whose config.json was written last."""
+        found = [d for d in (self.user_data_normal, self.user_data_3p) if os.path.isdir(d)]
+        if len(found) < 2:
+            return found[0] if found else self.user_data_normal
+        if not is_sandboxed():   # a copied lock in a sandbox can point at a real, unrelated PID
+            for d in found:
+                if _live_claude_lock(d):
+                    return d
+        return max(found, key=lambda d: _mtime(os.path.join(d, "config.json")))
 
     def account(self):
         """Account/org from the profile's own config.json.
@@ -135,7 +160,8 @@ class Profile:
 def discover():
     """Main app plus every accN that has ~/.config-accN or ~/.claude-accN on disk.
 
-    Claude-3p (Claude's own third-party-provider mode) and ~/.claude-profiles are not profiles.
+    Claude-3p (third-party inference mode) is not a profile of its own: it is the second userData
+    folder of the same profile (see Profile.all_user_data). ~/.claude-profiles is not a profile.
     """
     numbers = set()
     for name in _listdir(home()):
@@ -315,9 +341,9 @@ class SessionWorld:
         self._load()
 
     def _load(self):
-        for p in self.profiles:
-            for account in _listdir(p.sessions_root):
-                acc_dir = os.path.join(p.sessions_root, account)
+        for p, root in ((p, os.path.join(d, "claude-code-sessions")) for p in self.profiles for d in p.all_user_data):
+            for account in _listdir(root):
+                acc_dir = os.path.join(root, account)
                 for org in _listdir(acc_dir):
                     org_dir = os.path.join(acc_dir, org)
                     for name in _listdir(org_dir):
@@ -571,6 +597,23 @@ def _marker_time(path):
         return int(os.path.getmtime(path) * 1000)
     except OSError:
         return 0
+
+
+def _mtime(path):
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return 0
+
+
+def _live_claude_lock(user_data):
+    """SingletonLock -> "<host>-<pid>" of a live Claude process on this machine."""
+    try:
+        host, _, pid = os.readlink(os.path.join(user_data, "SingletonLock")).rpartition("-")
+        exe = os.readlink(f"/proc/{pid}/exe") if pid.isdigit() and host == socket.gethostname() else ""
+    except OSError:
+        return False
+    return "claude" in os.path.basename(exe).lower()
 
 
 def _number(value):

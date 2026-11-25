@@ -35,8 +35,18 @@ Chạy thẳng không cần cài: `./claude-profiles`.
 | App chính | `~/.config/Claude` | `~/.claude` |
 | accN | `~/.config-accN/Claude` (chạy với `XDG_CONFIG_HOME=~/.config-accN`) | `~/.claude-accN` |
 
-App tìm profile accN qua thư mục `~/.config-accN` hoặc `~/.claude-accN`. `Claude-3p` và
-`~/.claude-profiles` không phải profile của app này nên app không đụng tới.
+App tìm profile accN qua thư mục `~/.config-accN` hoặc `~/.claude-accN`. `~/.claude-profiles` không
+phải profile của app này nên app không đụng tới.
+
+**Chế độ bên thứ ba (`Claude-3p`).** Khi bật suy luận bên thứ ba (Gateway, Bedrock, Vertex…), Claude
+Desktop chạy cùng profile nhưng bằng thư mục dữ liệu `<xdg>/Claude-3p`, có tài khoản và bản ghi phiên
+riêng (transcript vẫn ở `~/.claude-accN`). App coi đây là thư mục thứ hai của cùng profile:
+
+- biết app đang chạy khi một trong hai thư mục có `SingletonLock` còn sống;
+- thư mục đang dùng (danh sách "Đang có", tài khoản hiển thị, nơi nhập phiên) là thư mục đang chạy,
+  nếu app tắt thì là thư mục có `config.json` được ghi gần nhất; tiêu đề cửa sổ ghi "chế độ bên thứ ba";
+- bản ghi và dấu đã xoá được đọc ở cả hai thư mục, nên phiên chuyển qua lại giữa chế độ thường và chế
+  độ bên thứ ba như giữa hai profile, theo đúng các quy tắc nhập.
 
 - **Tài khoản của profile:** đọc đúng hai giá trị `lastKnownAccountUuid` và
   `sshTransportFlagLastAnswer.orgUuid` trong `config.json` của profile. Thiếu tổ chức thì lấy
@@ -100,6 +110,7 @@ python3 -m unittest discover -s tests
 
 ## Khác bản macOS
 
+- **Chế độ bên thứ ba:** bản Linux xử lý `Claude-3p` như trên; bản macOS chưa có.
 - **Cách tách profile:** dùng `XDG_CONFIG_HOME` thay cho `--user-data-dir`. Biết app đang chạy
   nhờ `SingletonLock` và các file đang mở, thay cho đọc argv. Deep link và lệnh đưa cửa sổ lên đi
   qua dòng lệnh `claude-desktop` thay cho Apple Event, nên không cần cấp quyền Automation.

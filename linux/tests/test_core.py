@@ -79,11 +79,8 @@ class ImportRules(unittest.TestCase):
         f.marker(1, ACC_B, ORG_B, "local_44444444-x")
         # no transcript anywhere
         f.record(0, ACC_A, ORG_A, "55555555-x", "cli-5", 25)
-        # Claude-3p is not a profile
-        third = os.path.join(self.tmp.name, ".config", "Claude-3p", "claude-code-sessions", ACC_A, ORG_A)
-        os.makedirs(third)
-        with open(os.path.join(third, "local_66666666-x.json"), "w") as h:
-            json.dump({"sessionId": "local_66666666-x", "cliSessionId": "cli-3", "lastActivityAt": 99}, h)
+        # an old Claude-3p folder of main without config.json: main keeps using its normal folder
+        os.makedirs(os.path.join(self.tmp.name, ".config", "Claude-3p", "claude-code-sessions"))
 
     def tearDown(self):
         del os.environ["CLAUDE_PROFILES_ROOT"]
@@ -166,6 +163,59 @@ class ImportRules(unittest.TestCase):
         ms = datetime.datetime(2026, 3, 4, 5, 6).timestamp() * 1000
         self.assertEqual(core.format_date(ms, now), "04/03 05:06")
         self.assertEqual(core.format_date(datetime.datetime(2025, 3, 4).timestamp() * 1000, now), "04/03/25")
+
+
+class ThirdPartyMode(unittest.TestCase):
+    """Claude-3p is the second userData folder of the same profile (third-party inference mode)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        os.environ["CLAUDE_PROFILES_ROOT"] = self.tmp.name
+        self.fake = Fake(self.tmp.name)
+        self.fake.config(0, ACC_A, ORG_A)
+        self.fake.config(2, ACC_B, ORG_B)
+        # acc2 normal mode: one session with its transcript in ~/.claude-acc2
+        self.fake.record(2, ACC_B, ORG_B, "aaaa0000-x", "cli-a", 10)
+        self.fake.transcript(2, "cli-a", 7)
+        # acc2 third-party mode, used more recently, another account
+        self.third = os.path.join(self.tmp.name, ".config-acc2", "Claude-3p")
+        store = os.path.join(self.third, "claude-code-sessions", ACC_C, ORG_C)
+        os.makedirs(store)
+        with open(os.path.join(self.third, "config.json"), "w") as f:
+            json.dump({"lastKnownAccountUuid": ACC_C, "sshTransportFlagLastAnswer": {"orgUuid": ORG_C}}, f)
+        os.utime(os.path.join(self.tmp.name, ".config-acc2", "Claude", "config.json"), (1000, 1000))
+        with open(os.path.join(store, "local_bbbb0000-x.json"), "w") as f:
+            json.dump({"sessionId": "local_bbbb0000-x", "cliSessionId": "cli-b", "lastActivityAt": 20}, f)
+        self.fake.transcript(2, "cli-b", 3)
+
+    def tearDown(self):
+        del os.environ["CLAUDE_PROFILES_ROOT"]
+        self.tmp.cleanup()
+
+    def test_newer_3p_folder_is_the_active_store(self):
+        p = core.find_profile("acc2")
+        self.assertTrue(p.is_3p)
+        self.assertEqual(p.account().account_id, ACC_C)
+        s = core.SessionWorld(core.discover()).analyze(p)
+        self.assertEqual(s.store, os.path.join(self.third, "claude-code-sessions", ACC_C, ORG_C))
+        self.assertEqual([e.record.id for e in s.existing], ["bbbb0000-x"])
+
+    def test_sessions_move_from_normal_to_3p_mode(self):
+        s = core.SessionWorld(core.discover()).analyze(core.find_profile("acc2"))
+        self.assertEqual([m.record.id for m in s.missing], ["aaaa0000-x"])
+        self.assertEqual(s.missing[0].copies, [])   # transcript already in ~/.claude-acc2
+        result = core.import_sessions(s.missing, s)
+        self.assertEqual(result.added, [os.path.join(s.store, "local_aaaa0000-x.json")])
+        self.assertEqual(core.SessionWorld(core.discover()).analyze(core.find_profile("acc2")).missing, [])
+
+    def test_3p_sessions_are_sources_for_other_profiles(self):
+        s = core.SessionWorld(core.discover()).analyze(core.find_profile("main"))
+        self.assertFalse(core.find_profile("main").is_3p)
+        self.assertEqual(sorted(m.record.id for m in s.missing), ["aaaa0000-x", "bbbb0000-x"])
+
+    def test_older_3p_folder_is_ignored_as_store(self):
+        os.utime(os.path.join(self.third, "config.json"), (10, 10))
+        self.assertFalse(core.find_profile("acc2").is_3p)
 
 
 if __name__ == "__main__":

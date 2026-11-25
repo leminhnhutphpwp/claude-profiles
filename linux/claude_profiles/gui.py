@@ -445,8 +445,8 @@ class Window(Gtk.ApplicationWindow):
         nick = self.nickname(p)
         pid = processes.running_pid(p)
         account = self.accounts.get(p.id)
-        parts = ([p.label] if nick else []) + [account[:8] if account else "chưa đăng nhập",
-                                                f"đang chạy · PID {pid}" if pid else "đang tắt"]
+        parts = ([p.label] if nick else []) + [account[:8] if account else "chưa đăng nhập"] + \
+            (["chế độ bên thứ ba"] if p.is_3p else []) + [f"đang chạy · PID {pid}" if pid else "đang tắt"]
         self.headerbar.set_title(nick or p.label)
         self.headerbar.set_subtitle(" · ".join(parts))
 

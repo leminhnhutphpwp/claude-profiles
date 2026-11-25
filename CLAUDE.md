@@ -105,8 +105,16 @@ which raises its window. In a `CLAUDE_PROFILES_ROOT` sandbox every profile shows
 On Linux, `SingletonLock` in userData tells whether a profile runs, and deep links reach the
 right instance through the command line. None of that holds on macOS:
 
-`Claude-3p` (Claude's own third-party-provider mode) and `~/.claude-profiles/*` (the owner's older
-CLI-only setup) are not profiles of this app; leave them alone.
+`~/.claude-profiles/*` (the owner's older CLI-only setup) is not a profile of this app; leave it alone.
+
+`Claude-3p` (Claude's own third-party inference mode: gateway, Bedrock, Vertex…) is not a separate
+profile either. On Linux it is the **second userData folder of the same profile**
+(`<xdg>/Claude-3p`, with its own `config.json`, account folder and session records; transcripts stay
+in the same Claude Code config dir). The Linux app: a profile runs if either folder holds a live
+`SingletonLock`; the folder in use (the "existing" list and the import target) is the one with a live
+lock, otherwise the one whose `config.json` was written last; records and delete markers are read from
+both folders of every profile, so sessions move between normal and third-party mode like between
+profiles. The macOS app does not handle `Claude-3p` yet.
 
 macOS facts the macOS app depends on (verified on Claude Desktop 5.11492):
 
